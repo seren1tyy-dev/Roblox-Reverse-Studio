@@ -246,6 +246,7 @@ class MainWindow(QMainWindow):
     def load_report(self, report: ProjectReport) -> None:
         self.report = report
         self.graph.set_report(report)
+        self._populate_explorer(report)
         self.path_label.setText(f"PROJECT  /  <span style='color:#e8ebf2'>{report.root.name}</span>")
         self.status.setText("●  Analysis complete")
         self.status.setStyleSheet("color:#c4f06b; padding:8px 12px; background:#1b2818; border-radius:8px;")
