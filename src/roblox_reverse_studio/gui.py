@@ -263,13 +263,15 @@ class MainWindow(QMainWindow):
                 self.table.setItem(row, col, item)
         self.details.setPlainText(self._summary_text(report))
         self.export_button.setEnabled(True)
-        self.footer_label.setText(f"{len(report.services)} services detected  ·  {report.instance_count:,} XML instances  ·  Static inspection only")
+        self.footer_label.setText(f"{len(report.services)} services detected  ·  {len(report.instances):,} instances mapped  ·  {len(report.unresolved_references)} unresolved references")
 
     def _summary_text(self, report: ProjectReport) -> str:
         lines = [
             "PROJECT SUMMARY",
             f"Root: {report.root}",
             f"Scripts: {len(report.scripts)}",
+            f"Instances mapped: {len(report.instances)}",
+            f"Unresolved require references: {len(report.unresolved_references)}",
             f"Lines: {report.total_lines:,}",
             f"Services: {', '.join(report.services) if report.services else 'Not detected'}",
             "",
