@@ -43,3 +43,19 @@ def test_empty_folder_is_valid(tmp_path: Path):
     report = discover_project(tmp_path)
     assert report.scripts == []
     assert report.findings == []
+
+def test_resolves_module_reference_and_rojo_suffixes(tmp_path: Path):
+    (tmp_path / "Main.server.lua").write_text(
+        'local Inventory = require(script.Parent.Inventory)\\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "Inventory.lua").write_text("return {}\\n", encoding="utf-8")
+    (tmp_path / "Client.client.luau").write_text("print('client')\\n", encoding="utf-8")
+
+    report = discover_project(tmp_path)
+    classes = {item.name: item.class_name for item in report.scripts}
+    main_path = str(tmp_path / "Main.server.lua")
+
+    assert classes == {"Main": "Script", "Inventory": "ModuleScript", "Client": "LocalScript"}
+    assert report.module_count == 1
+    assert report.dependencies[main_path] == [str(tmp_path / "Inventory.lua")]
