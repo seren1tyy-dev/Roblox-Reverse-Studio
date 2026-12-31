@@ -70,7 +70,19 @@ def discover_project(path: str | Path) -> ProjectReport:
                 continue
             if file.suffix.lower() in SOURCE_EXTENSIONS:
                 source = file.read_text(encoding="utf-8", errors="replace")
-                report.scripts.append(ScriptFile(file, file.stem, "ModuleScript" if file.name.lower().startswith("init.") else "Script", source, str(file.parent.relative_to(root)), len(source.splitlines())))
+                lower_name = file.name.lower()
+                if lower_name.endswith((".server.lua", ".server.luau")):
+                    class_name = "Script"
+                elif lower_name.endswith((".client.lua", ".client.luau")):
+                    class_name = "LocalScript"
+                else:
+                    class_name = "ModuleScript"
+                script_name = file.name
+                for suffix in (".server.lua", ".client.lua", ".server.luau", ".client.luau", ".lua", ".luau"):
+                    if lower_name.endswith(suffix):
+                        script_name = file.name[:-len(suffix)]
+                        break
+                report.scripts.append(ScriptFile(file, script_name, class_name, source, str(file.parent.relative_to(root)), len(source.splitlines())))
             elif file.suffix.lower() in {".rbxlx", ".rbxmx"}:
                 found, services, count = _xml_scripts(file)
                 report.scripts.extend(found)
