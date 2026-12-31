@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
 
 from .models import ProjectReport, RemoteLink
 
@@ -13,39 +12,53 @@ FIRE_SIGNALS = re.compile(r'\b(FireServer|InvokeServer|FireClient|FireAllClients
 
 
 def _cycles(graph: dict[str, list[str]]) -> list[list[str]]:
-    index = 0
-    stack: list[str] = []
-    on_stack: set[str] = set()
-    indices: dict[str, int] = {}
-    low: dict[str, int] = {}
+    """Return strongly connected dependency groups without recursive DFS.
+
+    Iterative Kosaraju avoids Python's recursion limit on large generated projects.
+    """
+    nodes = set(graph)
+    reverse: dict[str, list[str]] = {node: [] for node in nodes}
+    for source, targets in graph.items():
+        for target in targets:
+            nodes.add(target)
+            reverse.setdefault(target, []).append(source)
+            reverse.setdefault(source, [])
+
+    visited: set[str] = set()
+    order: list[str] = []
+    for start in nodes:
+        if start in visited:
+            continue
+        visited.add(start)
+        stack: list[tuple[str, bool]] = [(start, False)]
+        while stack:
+            node, expanded = stack.pop()
+            if expanded:
+                order.append(node)
+                continue
+            stack.append((node, True))
+            for target in graph.get(node, []):
+                if target not in visited:
+                    visited.add(target)
+                    stack.append((target, False))
+
+    assigned: set[str] = set()
     result: list[list[str]] = []
-
-    def visit(node: str) -> None:
-        nonlocal index
-        indices[node] = low[node] = index
-        index += 1
-        stack.append(node)
-        on_stack.add(node)
-        for target in graph.get(node, []):
-            if target not in indices:
-                visit(target)
-                low[node] = min(low[node], low[target])
-            elif target in on_stack:
-                low[node] = min(low[node], indices[target])
-        if low[node] == indices[node]:
-            component: list[str] = []
-            while True:
-                member = stack.pop()
-                on_stack.remove(member)
-                component.append(member)
-                if member == node:
-                    break
-            if len(component) > 1 or node in graph.get(node, []):
-                result.append(component)
-
-    for node in graph:
-        if node not in indices:
-            visit(node)
+    for start in reversed(order):
+        if start in assigned:
+            continue
+        component: list[str] = []
+        pending = [start]
+        assigned.add(start)
+        while pending:
+            node = pending.pop()
+            component.append(node)
+            for target in reverse.get(node, []):
+                if target not in assigned:
+                    assigned.add(target)
+                    pending.append(target)
+        if len(component) > 1 or start in graph.get(start, []):
+            result.append(sorted(component))
     return result
 
 
@@ -57,12 +70,14 @@ def analyze_relationships(report: ProjectReport) -> ProjectReport:
         if script.class_name == "ModuleScript" and script.instance_id not in used
     ]
 
-    remotes = {
-        node.name: node for node in report.instances.values()
+    # Keep every instance: Roblox projects can contain same-named remotes in
+    # different folders/services, so a name-keyed dict silently lost valid nodes.
+    remotes = [
+        node for node in report.instances.values()
         if node.class_name in REMOTE_CLASSES
-    }
+    ]
     links: dict[str, RemoteLink] = {
-        node.id: RemoteLink(node.id, node.name, node.class_name) for node in remotes.values()
+        node.id: RemoteLink(node.id, node.name, node.class_name) for node in remotes
     }
     report.client_server_links.clear()
 
@@ -70,8 +85,8 @@ def analyze_relationships(report: ProjectReport) -> ProjectReport:
         referenced_names = {
             left or right for left, right in REMOTE_LITERAL.findall(script.source)
         }
-        for remote_name, node in remotes.items():
-            if remote_name not in referenced_names and remote_name not in script.source:
+        for node in remotes:
+            if node.name not in referenced_names and node.name not in script.source:
                 continue
             link = links[node.id]
             signals = SERVER_SIGNALS.findall(script.source)
