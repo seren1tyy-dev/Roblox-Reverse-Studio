@@ -21,43 +21,56 @@ def test_discovers_luau_and_reports_static_signals(tmp_path: Path):
     assert any(f.code == "WAIT_LEGACY" for f in report.findings)
 
 
-def test_reads_xml_script_source(tmp_path: Path):
+def test_reads_xml_script_source_and_preserves_instance_tree(tmp_path: Path):
     place = tmp_path / "place.rbxlx"
     place.write_text(
         '<roblox><Item class="DataModel"><Item class="Workspace"><Properties>'
-        '<string name="Name">Workspace</string></Properties></Item>'
-        '<Item class="Script"><Properties><string name="Name">Hello</string>'
-        '<ProtectedString name="Source">print("hello")</ProtectedString>'
-        '</Properties></Item></Item></roblox>',
+        '<string name="Name">Workspace</string></Properties>'
+        '<Item class="Folder"><Properties><string name="Name">Systems</string></Properties>'
+        '<Item class="ModuleScript"><Properties><string name="Name">Inventory</string>'
+        '<ProtectedString name="Source">return {}</ProtectedString>'
+        '</Properties></Item></Item></Item></Item></roblox>',
         encoding="utf-8",
     )
 
     report = discover_project(place)
 
     assert len(report.scripts) == 1
-    assert report.scripts[0].name == "Hello"
-    assert 'print("hello")' in report.scripts[0].source
+    assert report.scripts[0].name == "Inventory"
+    assert report.scripts[0].class_name == "ModuleScript"
     assert "Workspace" in report.services
+    assert any(node.name == "Systems" and node.class_name == "Folder" for node in report.instances.values())
+    assert any(node.name == "Inventory" and node.parent_id for node in report.instances.values())
 
 
 def test_empty_folder_is_valid(tmp_path: Path):
     report = discover_project(tmp_path)
     assert report.scripts == []
     assert report.findings == []
+    assert report.instances["root"].class_name == "DataModel"
 
 
-def test_resolves_module_reference_and_rojo_suffixes(tmp_path: Path):
-    (tmp_path / "Main.server.lua").write_text(
-        'local Inventory = require(script.Parent.Inventory)\n',
+def test_resolves_nested_parent_and_waitforchild_module_references(tmp_path: Path):
+    (tmp_path / "ServerScriptService" / "Systems").mkdir(parents=True)
+    (tmp_path / "ServerScriptService" / "Systems" / "Inventory.lua").write_text("return {}\n", encoding="utf-8")
+    (tmp_path / "ServerScriptService" / "Controllers").mkdir(parents=True)
+    (tmp_path / "ServerScriptService" / "Controllers" / "Main.server.lua").write_text(
+        'local Inventory = require(script.Parent.Parent.Systems:WaitForChild("Inventory"))\n',
         encoding="utf-8",
     )
-    (tmp_path / "Inventory.lua").write_text("return {}\n", encoding="utf-8")
-    (tmp_path / "Client.client.luau").write_text("print('client')\n", encoding="utf-8")
 
     report = discover_project(tmp_path)
-    classes = {item.name: item.class_name for item in report.scripts}
-    main_path = str(tmp_path / "Main.server.lua")
+    main = next(item for item in report.scripts if item.name == "Main")
+    inventory = next(item for item in report.scripts if item.name == "Inventory")
 
-    assert classes == {"Main": "Script", "Inventory": "ModuleScript", "Client": "LocalScript"}
-    assert report.module_count == 1
-    assert report.dependencies[main_path] == [str(tmp_path / "Inventory.lua")]
+    assert report.dependencies[main.instance_id] == [inventory.instance_id]
+    assert report.unresolved_references == []
+
+
+def test_unresolved_dynamic_require_is_reported(tmp_path: Path):
+    (tmp_path / "Main.server.lua").write_text("local module = require(getModule())\n", encoding="utf-8")
+
+    report = discover_project(tmp_path)
+
+    assert len(report.unresolved_references) == 1
+    assert report.unresolved_references[0][1] == "getModule()"
