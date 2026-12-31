@@ -174,6 +174,7 @@ class MainWindow(QMainWindow):
         self.details.setReadOnly(True)
         self.details.setPlaceholderText("Open a project to inspect scripts, dependencies and findings.")
         self.graph = DependencyGraph()
+        self.graph.node_selected.connect(self.show_graph_node)
         self.tabs.addTab(self.details, "Details")
         self.tabs.addTab(self.graph, "Dependency map")
         right_layout.addWidget(self.tabs)
