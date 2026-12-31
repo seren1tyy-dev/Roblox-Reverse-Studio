@@ -97,10 +97,16 @@ def discover_project(path: str | Path) -> ProjectReport:
     return analyze_report(report)
 
 
+def _script_key(script: ScriptFile) -> str:
+    if script.container == "Roblox place":
+        return f"{script.path}::{script.name}"
+    return str(script.path)
+
+
 def analyze_report(report: ProjectReport) -> ProjectReport:
-    by_stem: dict[str, list[str]] = {}
+    by_name: dict[str, list[str]] = {}
     for script in report.scripts:
-        by_stem.setdefault(script.path.stem.lower(), []).append(str(script.path))
+        by_name.setdefault(script.name.lower(), []).append(_script_key(script))
     for script in report.scripts:
         source = script.source
         dependencies: list[str] = []
@@ -111,13 +117,12 @@ def analyze_report(report: ProjectReport) -> ProjectReport:
             expression = match.group(0)
             names = re.findall(r'["\']([^"\']+)["\']', expression)
             if names:
-                candidates = by_stem.get(names[-1].lower(), [])
-                dependencies.extend(candidates[:1])
+                dependencies.extend(by_name.get(names[-1].lower(), [])[:1])
             else:
                 tail = re.findall(r'\.\s*([A-Za-z_]\w*)', expression)
                 if tail:
-                    dependencies.extend(by_stem.get(tail[-1].lower(), [])[:1])
-        report.dependencies[str(script.path)] = sorted(set(dependencies))
+                    dependencies.extend(by_name.get(tail[-1].lower(), [])[:1])
+        report.dependencies[_script_key(script)] = sorted(set(dependencies))
 
         for severity, code, pattern, detail, title in RISK_RULES:
             for match in re.finditer(pattern, source):
