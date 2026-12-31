@@ -7,11 +7,12 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QPushButton, QSplitter, QTableWidget,
-    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget, QHeaderView
+    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget, QHeaderView, QTabWidget
 )
 
 from .analyzer import discover_project
 from .models import ProjectReport
+from .graph import DependencyGraph
 
 
 STYLESHEET = """
@@ -164,10 +165,14 @@ class MainWindow(QMainWindow):
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(15, 14, 15, 15)
         right_layout.addWidget(QLabel("Analysis details"))
+        self.tabs = QTabWidget()
         self.details = QTextEdit()
         self.details.setReadOnly(True)
         self.details.setPlaceholderText("Open a project to inspect scripts, dependencies and findings.")
-        right_layout.addWidget(self.details)
+        self.graph = DependencyGraph()
+        self.tabs.addTab(self.details, "Details")
+        self.tabs.addTab(self.graph, "Dependency map")
+        right_layout.addWidget(self.tabs)
         splitter.addWidget(left)
         splitter.addWidget(right)
         splitter.setSizes([720, 390])
@@ -212,6 +217,7 @@ class MainWindow(QMainWindow):
 
     def load_report(self, report: ProjectReport) -> None:
         self.report = report
+        self.graph.set_report(report)
         self.path_label.setText(f"PROJECT  /  <span style='color:#e8ebf2'>{report.root.name}</span>")
         self.status.setText("●  Analysis complete")
         self.status.setStyleSheet("color:#c4f06b; padding:8px 12px; background:#1b2818; border-radius:8px;")
