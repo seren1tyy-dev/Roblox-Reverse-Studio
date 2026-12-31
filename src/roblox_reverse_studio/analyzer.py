@@ -77,8 +77,11 @@ def _xml_scripts(file_path: Path, report: ProjectReport) -> None:
             child_index += 1
             visit(child, node_id, child_index)
 
+    file_root = f"root/@{file_path.name}"
+    if file_root not in report.instances:
+        _add_node(report, file_root, file_path.name, "RobloxFile", "root", str(file_path))
     for index, item in enumerate(root.findall("Item"), start=1):
-        visit(item, "root", index)
+        visit(item, file_root, index)
 
 
 def _discover_folder(path: Path, report: ProjectReport) -> None:
@@ -98,7 +101,10 @@ def _discover_folder(path: Path, report: ProjectReport) -> None:
         for folder in relative.parts[:-1]:
             candidate = f"{parent_id}/{folder}"
             if candidate not in report.instances:
-                _add_node(report, candidate, folder, "Folder", parent_id)
+                folder_class = folder if folder in {"Workspace", "Players", "ReplicatedStorage", "ServerScriptService", "StarterPlayer", "StarterGui", "Lighting", "SoundService", "Teams", "ReplicatedFirst"} else "Folder"
+                _add_node(report, candidate, folder, folder_class, parent_id)
+                if folder_class != "Folder" and folder not in report.services:
+                    report.services.append(folder)
             parent_id = candidate
         source = file.read_text(encoding="utf-8", errors="replace")
         name = _script_name(file)
