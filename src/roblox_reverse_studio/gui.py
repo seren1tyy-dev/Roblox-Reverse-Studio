@@ -162,7 +162,16 @@ class MainWindow(QMainWindow):
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
         self.table.itemSelectionChanged.connect(self.show_selected_script)
-        left_layout.addWidget(self.table)
+
+        self.explorer = QTreeWidget()
+        self.explorer.setHeaderLabels(["INSTANCE", "CLASS"])
+        self.explorer.setAlternatingRowColors(True)
+        self.explorer.itemSelectionChanged.connect(self.show_selected_instance)
+
+        self.left_tabs = QTabWidget()
+        self.left_tabs.addTab(self.table, "Scripts")
+        self.left_tabs.addTab(self.explorer, "Hierarchy")
+        left_layout.addWidget(self.left_tabs)
 
         right = QFrame()
         right.setObjectName("Panel")
@@ -367,6 +376,37 @@ class MainWindow(QMainWindow):
             return
         script = self.report.scripts[row]
         self.details.setPlainText(f"{script.name}\n{'─' * 42}\n{script.path}\n\n{script.source[:12000]}")
+
+    def show_graph_node(self, node_id: str) -> None:
+        if not self.report:
+            return
+        node = self.report.instances.get(node_id)
+        if node is None:
+            return
+        script = next((item for item in self.report.scripts if item.instance_id == node_id), None)
+        outgoing = [
+            self.report.instances[target].name
+            for target in self.report.dependencies.get(node_id, [])
+            if target in self.report.instances
+        ]
+        incoming = [
+            self.report.instances[source].name
+            for source, targets in self.report.dependencies.items()
+            if node_id in targets and source in self.report.instances
+        ]
+        lines = [
+            node.name,
+            "─" * 42,
+            f"Class: {node.class_name}",
+            f"Path: {node.source_path or 'Not available'}",
+            "",
+            f"Requires ({len(outgoing)}): {', '.join(outgoing) or 'None'}",
+            f"Required by ({len(incoming)}): {', '.join(incoming) or 'None'}",
+        ]
+        if script:
+            lines.extend(["", "SOURCE PREVIEW", script.source[:12000]])
+        self.details.setPlainText("\n".join(lines))
+        self.tabs.setCurrentWidget(self.details)
 
     def export_report(self) -> None:
         if not self.report:
