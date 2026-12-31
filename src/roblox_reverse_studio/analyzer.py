@@ -209,6 +209,7 @@ def analyze_report(report: ProjectReport) -> ProjectReport:
             offset = source.index("Players.LocalPlayer")
             report.findings.append(Finding("WARN", "SERVER_LOCAL_PLAYER", "Client-only API in Script", "Players.LocalPlayer is unavailable to server Scripts. Confirm this code runs in a LocalScript.", str(script.path), _line_of(source, offset)))
 
+    report.instance_count = len(report.instances)
     report.findings.sort(key=lambda f: ({"ERROR": 0, "WARN": 1, "INFO": 2}.get(f.severity, 3), f.path, f.line or 0))
     return report
 
