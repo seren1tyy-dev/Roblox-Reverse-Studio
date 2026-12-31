@@ -30,17 +30,18 @@ def _cycles(graph: dict[str, list[str]]) -> list[list[str]]:
         if start in visited:
             continue
         visited.add(start)
-        stack: list[tuple[str, bool]] = [(start, False)]
+        stack: list[tuple[str, object]] = [(start, iter(graph.get(start, [])))]
         while stack:
-            node, expanded = stack.pop()
-            if expanded:
+            node, children = stack[-1]
+            try:
+                target = next(children)
+            except StopIteration:
                 order.append(node)
+                stack.pop()
                 continue
-            stack.append((node, True))
-            for target in graph.get(node, []):
-                if target not in visited:
-                    visited.add(target)
-                    stack.append((target, False))
+            if target not in visited:
+                visited.add(target)
+                stack.append((target, iter(graph.get(target, []))))
 
     assigned: set[str] = set()
     result: list[list[str]] = []
