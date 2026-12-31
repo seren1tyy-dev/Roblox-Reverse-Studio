@@ -68,11 +68,14 @@ class MainWindow(QMainWindow):
         eyebrow = QLabel("WORKSPACE")
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(eyebrow)
+        self.nav_buttons = {}
         for label in ("Overview", "Scripts", "Dependencies", "Findings"):
             button = QPushButton("   " + label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             button.setChecked(label == "Overview")
+            button.clicked.connect(lambda checked=False, name=label: self.navigate(name))
+            self.nav_buttons[label] = button
             side.addWidget(button)
         side.addStretch()
         local = QLabel("LOCAL ANALYSIS")
@@ -192,6 +195,30 @@ class MainWindow(QMainWindow):
         outer.addWidget(sidebar)
         outer.addWidget(main, 1)
         self.setCentralWidget(shell)
+
+    def navigate(self, section: str) -> None:
+        for name, button in self.nav_buttons.items():
+            button.setChecked(name == section)
+        if section == "Dependencies":
+            self.tabs.setCurrentWidget(self.graph)
+            return
+        self.tabs.setCurrentWidget(self.details)
+        if not self.report:
+            return
+        if section == "Scripts":
+            if self.report.scripts:
+                self.table.selectRow(0)
+                self.show_selected_script()
+            return
+        if section == "Findings":
+            lines = ["FINDINGS", ""]
+            if self.report.findings:
+                lines.extend(f"[{item.severity}] {item.title} — {Path(item.path).name}:{item.line or '?'}\\n{item.detail}" for item in self.report.findings)
+            else:
+                lines.append("No findings from the current rule set.")
+            self.details.setPlainText("\\n".join(lines))
+        else:
+            self.details.setPlainText(self._summary_text(self.report))
 
     def open_project(self) -> None:
         choice = QMessageBox(self)
