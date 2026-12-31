@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 from PySide6.QtGui import QBrush, QColor, QPen, QPainterPath
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 
@@ -9,7 +7,7 @@ from .models import ProjectReport
 
 
 class DependencyGraph(QGraphicsView):
-    """Readable map of module references resolved without executing Luau."""
+    """Readable graph of statically resolved ModuleScript references."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -23,9 +21,12 @@ class DependencyGraph(QGraphicsView):
         scene.clear()
         edges = [(source, target) for source, targets in report.dependencies.items() for target in targets]
         if not edges:
-            label = scene.addText("No statically resolved module references yet.")
+            label = scene.addText(
+                f"No module links resolved.  {len(report.instances)} instances mapped · "
+                f"{len(report.unresolved_references)} unresolved references."
+            )
             label.setDefaultTextColor(QColor("#8c95a6"))
-            scene.setSceneRect(0, 0, 520, 160)
+            scene.setSceneRect(0, 0, 620, 160)
             return
 
         sources = list(dict.fromkeys(source for source, _ in edges))
@@ -43,14 +44,17 @@ class DependencyGraph(QGraphicsView):
             tx, ty = positions[target]
             scene.addLine(sx + 236, sy + 30, tx, ty + 30, QPen(QColor("#52647b"), 1.6))
 
-        for path, (x, y) in positions.items():
+        for node_id, (x, y) in positions.items():
+            node = report.instances.get(node_id)
+            name = node.name if node else node_id.rsplit("/", 1)[-1]
+            class_name = node.class_name if node else "INSTANCE"
             card = QPainterPath()
             card.addRoundedRect(x, y, 236, 60, 9, 9)
             scene.addPath(card, QPen(QColor("#344153"), 1), QBrush(QColor("#182231")))
-            title = scene.addText(Path(path).name)
-            title.setDefaultTextColor(QColor("#c4f06b") if path in sources else QColor("#84b8ff"))
+            title = scene.addText(name)
+            title.setDefaultTextColor(QColor("#c4f06b") if node and node.class_name == "Script" else QColor("#84b8ff"))
             title.setPos(x + 12, y + 7)
-            subtitle = scene.addText("DEPENDENT SCRIPT" if path in sources else "REQUIRED MODULE")
+            subtitle = scene.addText(class_name.upper())
             subtitle.setDefaultTextColor(QColor("#7f8da2"))
             subtitle.setPos(x + 12, y + 33)
         scene.setSceneRect(scene.itemsBoundingRect().adjusted(-16, -16, 16, 16))
