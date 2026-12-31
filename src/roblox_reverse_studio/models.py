@@ -35,7 +35,7 @@ class ProjectReport:
 
     @property
     def module_count(self) -> int:
-        return sum(item.class_name == "ModuleScript" or item.path.suffix.lower() == ".luau" and "module" in item.name.lower() for item in self.scripts)
+        return sum(item.class_name == "ModuleScript" for item in self.scripts)
 
     @property
     def total_lines(self) -> int:
