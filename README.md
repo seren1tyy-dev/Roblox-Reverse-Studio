@@ -27,6 +27,10 @@ pip install -e ".[dev]"
 python -m roblox_reverse_studio
 \`\`\`
 
+## Windows desktop build
+
+GitHub Actions builds a Windows x64 desktop package on every push to `main`. Download the `RobloxReverseStudio-Windows-x64` artifact from the [Desktop build workflow](https://github.com/seren1tyy-dev/Roblox-Reverse-Studio/actions/workflows/desktop.yml), extract it, and launch `RobloxReverseStudio.exe`. The graph supports mouse-wheel zoom, drag-to-pan, node selection, and `F` or `0` to fit the complete graph. Selecting a graph node shows its script preview and incoming/outgoing module dependencies.
+
 ## Test
 
 \`\`\`bash
