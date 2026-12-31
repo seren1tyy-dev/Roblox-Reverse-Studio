@@ -92,12 +92,20 @@ def _discover_folder(path: Path, report: ProjectReport) -> None:
         relative = file.relative_to(path)
         if any(part in IGNORED_DIRS for part in relative.parts):
             continue
+        # Do not follow or read symlinked files. A project may contain a link
+        # to source outside its root; scanning it would unexpectedly disclose
+        # unrelated local content in the analysis report.
+        if file.is_symlink():
+            continue
         if not file.is_file():
             continue
         if file.suffix.lower() not in SOURCE_EXTENSIONS:
             if file.suffix.lower() in {".rbxlx", ".rbxmx"}:
                 _xml_scripts(file, report)
             continue
+        source = file.read_text(encoding="utf-8", errors="replace")
+        name = _script_name(file)
+        class_name = _script_type(file)
         parent_id = root_id
         for folder in relative.parts[:-1]:
             candidate = f"{parent_id}/{folder}"
@@ -107,9 +115,6 @@ def _discover_folder(path: Path, report: ProjectReport) -> None:
                 if folder_class != "Folder" and folder not in report.services:
                     report.services.append(folder)
             parent_id = candidate
-        source = file.read_text(encoding="utf-8", errors="replace")
-        name = _script_name(file)
-        class_name = _script_type(file)
         node_id = f"{parent_id}/{name}<{class_name}>"
         _add_node(report, node_id, name, class_name, parent_id, str(file))
         report.scripts.append(ScriptFile(file, name, class_name, source, str(file.parent.relative_to(path)), len(source.splitlines()), node_id))
