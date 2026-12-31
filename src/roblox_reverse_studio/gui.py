@@ -213,10 +213,10 @@ class MainWindow(QMainWindow):
         if section == "Findings":
             lines = ["FINDINGS", ""]
             if self.report.findings:
-                lines.extend(f"[{item.severity}] {item.title} — {Path(item.path).name}:{item.line or '?'}\\n{item.detail}" for item in self.report.findings)
+                lines.extend(f"[{item.severity}] {item.title} — {Path(item.path).name}:{item.line or '?'}\n{item.detail}" for item in self.report.findings)
             else:
                 lines.append("No findings from the current rule set.")
-            self.details.setPlainText("\\n".join(lines))
+            self.details.setPlainText("\n".join(lines))
         else:
             self.details.setPlainText(self._summary_text(self.report))
 
