@@ -12,6 +12,16 @@ class ScriptFile:
     source: str
     container: str = "Unknown"
     line_count: int = 0
+    instance_id: str = ""
+
+
+@dataclass(slots=True)
+class InstanceNode:
+    id: str
+    name: str
+    class_name: str
+    parent_id: str | None = None
+    source_path: str | None = None
 
 
 @dataclass(slots=True)
@@ -32,6 +42,8 @@ class ProjectReport:
     findings: list[Finding] = field(default_factory=list)
     services: list[str] = field(default_factory=list)
     instance_count: int = 0
+    instances: dict[str, InstanceNode] = field(default_factory=dict)
+    unresolved_references: list[tuple[str, str, int]] = field(default_factory=list)
 
     @property
     def module_count(self) -> int:
