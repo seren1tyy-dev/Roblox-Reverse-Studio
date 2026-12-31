@@ -104,6 +104,9 @@ def analyze_report(report: ProjectReport) -> ProjectReport:
     for script in report.scripts:
         source = script.source
         dependencies: list[str] = []
+        for service in SERVICE_RE.findall(source):
+            if service not in report.services:
+                report.services.append(service)
         for match in REQUIRE_RE.finditer(source):
             expression = match.group(0)
             names = re.findall(r'["\']([^"\']+)["\']', expression)
