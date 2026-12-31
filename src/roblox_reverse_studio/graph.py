@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtGui import QBrush, QColor, QPen
+from PySide6.QtGui import QBrush, QColor, QPen, QPainterPath
 from PySide6.QtWidgets import QGraphicsScene, QGraphicsView
 
 from .models import ProjectReport
@@ -44,7 +44,7 @@ class DependencyGraph(QGraphicsView):
             scene.addLine(sx + 236, sy + 30, tx, ty + 30, QPen(QColor("#52647b"), 1.6))
 
         for path, (x, y) in positions.items():
-            scene.addRoundedRect(x, y, 236, 60, 9, 9, QPen(QColor("#344153"), 1), QBrush(QColor("#182231")))
+            card = QPainterPath()\n            card.addRoundedRect(x, y, 236, 60, 9, 9)\n            scene.addPath(card, QPen(QColor("#344153"), 1), QBrush(QColor("#182231")))
             title = scene.addText(Path(path).name)
             title.setDefaultTextColor(QColor("#c4f06b") if path in sources else QColor("#84b8ff"))
             title.setPos(x + 12, y + 7)
