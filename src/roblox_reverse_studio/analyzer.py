@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .models import Finding, InstanceNode, ProjectReport, ScriptFile
+from .relationships import analyze_relationships
 
 SCRIPT_CLASSES = {"Script", "LocalScript", "ModuleScript"}
 SOURCE_EXTENSIONS = {".lua", ".luau"}
@@ -211,6 +212,7 @@ def analyze_report(report: ProjectReport) -> ProjectReport:
 
     report.instance_count = len(report.instances)
     report.findings.sort(key=lambda f: ({"ERROR": 0, "WARN": 1, "INFO": 2}.get(f.severity, 3), f.path, f.line or 0))
+    analyze_relationships(report)
     return report
 
 

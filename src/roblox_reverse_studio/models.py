@@ -35,6 +35,16 @@ class Finding:
 
 
 @dataclass(slots=True)
+class RemoteLink:
+    remote_id: str
+    remote_name: str
+    remote_class: str
+    client_scripts: list[str] = field(default_factory=list)
+    server_scripts: list[str] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
 class ProjectReport:
     root: Path
     scripts: list[ScriptFile] = field(default_factory=list)
@@ -44,6 +54,10 @@ class ProjectReport:
     instance_count: int = 0
     instances: dict[str, InstanceNode] = field(default_factory=dict)
     unresolved_references: list[tuple[str, str, int]] = field(default_factory=list)
+    circular_dependencies: list[list[str]] = field(default_factory=list)
+    unused_modules: list[str] = field(default_factory=list)
+    remote_links: list[RemoteLink] = field(default_factory=list)
+    client_server_links: list[tuple[str, str, str]] = field(default_factory=list)
 
     @property
     def module_count(self) -> int:

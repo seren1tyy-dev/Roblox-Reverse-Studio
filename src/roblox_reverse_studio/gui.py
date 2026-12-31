@@ -7,7 +7,8 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QMainWindow, QMessageBox, QPushButton, QSplitter, QTableWidget,
-    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget, QHeaderView, QTabWidget
+    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget, QHeaderView, QTabWidget,
+    QTreeWidget, QTreeWidgetItem
 )
 
 from .analyzer import discover_project
@@ -69,7 +70,7 @@ class MainWindow(QMainWindow):
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(eyebrow)
         self.nav_buttons = {}
-        for label in ("Overview", "Scripts", "Dependencies", "Findings"):
+        for label in ("Overview", "Explorer", "Scripts", "Dependencies", "Findings"):
             button = QPushButton("   " + label)
             button.setObjectName("Nav")
             button.setCheckable(True)
@@ -282,6 +283,25 @@ class MainWindow(QMainWindow):
             lines.extend(f"• {Path(source).name}  →  {Path(target).name}" for source, target in edges[:80])
         else:
             lines.append("No statically resolved module references yet.")
+        lines.extend(["", "CIRCULAR MODULE DEPENDENCIES"])
+        if report.circular_dependencies:
+            for cycle in report.circular_dependencies:
+                lines.append(" ↻ " + " → ".join(report.instances[n].name if n in report.instances else n for n in cycle))
+        else:
+            lines.append("No circular dependency detected.")
+        lines.extend(["", "UNUSED MODULES"])
+        if report.unused_modules:
+            lines.extend(" • " + report.instances[n].name for n in report.unused_modules)
+        else:
+            lines.append("No unreferenced ModuleScript detected.")
+        lines.extend(["", "REMOTE CONNECTIONS"])
+        if report.remote_links:
+            for link in report.remote_links:
+                clients = ", ".join(report.instances[n].name for n in link.client_scripts if n in report.instances) or "—"
+                servers = ", ".join(report.instances[n].name for n in link.server_scripts if n in report.instances) or "—"
+                lines.append(f" • {link.remote_class} {link.remote_name}: client [{clients}] / server [{servers}]")
+        else:
+            lines.append("No statically identifiable RemoteEvent/RemoteFunction connection.")
         lines.extend(["", "FINDINGS"])
         if report.findings:
             lines.extend(f"[{f.severity}] {f.title} — {Path(f.path).name}:{f.line or '?'}\n  {f.detail}" for f in report.findings[:40])
@@ -289,6 +309,53 @@ class MainWindow(QMainWindow):
             lines.append("No findings from the current rule set.")
         lines.extend(["", "Note: findings are heuristic signals. Review the source before taking action."])
         return "\n".join(lines)
+
+    def _populate_explorer(self, report: ProjectReport) -> None:
+        self.explorer.clear()
+        items: dict[str, QTreeWidgetItem] = {}
+        roots = [node for node in report.instances.values() if node.parent_id is None]
+        for root in roots:
+            item = QTreeWidgetItem([root.name, root.class_name])
+            item.setData(0, Qt.ItemDataRole.UserRole, root.id)
+            self.explorer.addTopLevelItem(item)
+            items[root.id] = item
+        pending = [node for node in report.instances.values() if node.parent_id is not None]
+        while pending:
+            remaining = []
+            progressed = False
+            for node in pending:
+                parent = items.get(node.parent_id or "")
+                if parent is None:
+                    remaining.append(node)
+                    continue
+                item = QTreeWidgetItem([node.name, node.class_name])
+                item.setData(0, Qt.ItemDataRole.UserRole, node.id)
+                parent.addChild(item)
+                items[node.id] = item
+                progressed = True
+            if not progressed:
+                break
+            pending = remaining
+        self.explorer.expandToDepth(1)
+
+    def show_selected_instance(self) -> None:
+        if not self.report:
+            return
+        selected = self.explorer.selectedItems()
+        if not selected:
+            return
+        node_id = selected[0].data(0, Qt.ItemDataRole.UserRole)
+        node = self.report.instances.get(node_id)
+        if not node:
+            return
+        script = next((s for s in self.report.scripts if s.instance_id == node_id), None)
+        if script:
+            self.details.setPlainText(f"{script.name}  ·  {script.class_name}\\n{script.path}\\n\\n{script.source[:12000]}")
+            self.tabs.setCurrentWidget(self.details)
+        else:
+            children = [n.name for n in self.report.instances.values() if n.parent_id == node_id]
+            self.details.setPlainText(f"{node.name}\\n{node.class_name}\\n{node.source_path or ''}\\n\\nChildren: {', '.join(children) or 'None'}")
+            self.tabs.setCurrentWidget(self.details)
 
     def show_selected_script(self) -> None:
         if not self.report or not self.table.selectedItems():

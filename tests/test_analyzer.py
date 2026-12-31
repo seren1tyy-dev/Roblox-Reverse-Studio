@@ -74,3 +74,28 @@ def test_unresolved_dynamic_require_is_reported(tmp_path: Path):
 
     assert len(report.unresolved_references) == 1
     assert report.unresolved_references[0][1] == "getModule()"
+
+
+def test_detects_circular_dependencies_and_unused_modules(tmp_path: Path):
+    (tmp_path / "A.lua").write_text('return require(script.Parent.B)\\n', encoding="utf-8")
+    (tmp_path / "B.lua").write_text('return require(script.Parent.A)\\n', encoding="utf-8")
+    (tmp_path / "Unused.lua").write_text('return {}\\n', encoding="utf-8")
+    report = discover_project(tmp_path)
+    assert len(report.circular_dependencies) == 1
+    assert len(report.unused_modules) == 1
+
+
+def test_maps_remote_event_client_server_usage(tmp_path: Path):
+    import xml.sax.saxutils as xml_escape
+    (tmp_path / "place.rbxlx").write_text(
+        '<roblox><Item class="DataModel"><Item class="ReplicatedStorage"><Properties><string name="Name">ReplicatedStorage</string></Properties>'
+        '<Item class="RemoteEvent"><Properties><string name="Name">PurchaseEvent</string></Properties></Item>'
+        '</Item></Item></roblox>', encoding="utf-8")
+    (tmp_path / "Client.client.lua").write_text(
+        'local remote = game:GetService("ReplicatedStorage"):WaitForChild("PurchaseEvent")\\nremote:FireServer()\\n', encoding="utf-8")
+    (tmp_path / "Server.server.lua").write_text(
+        'local remote = game:GetService("ReplicatedStorage"):WaitForChild("PurchaseEvent")\\nremote.OnServerEvent:Connect(function() end)\\n', encoding="utf-8")
+    report = discover_project(tmp_path)
+    assert report.remote_links
+    assert report.remote_links[0].client_scripts
+    assert report.remote_links[0].server_scripts
