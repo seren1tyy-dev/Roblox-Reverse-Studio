@@ -99,3 +99,33 @@ def test_maps_remote_event_client_server_usage(tmp_path: Path):
     assert report.remote_links
     assert report.remote_links[0].client_scripts
     assert report.remote_links[0].server_scripts
+
+def test_cycle_detection_handles_large_dependency_chains_without_recursion():
+    from roblox_reverse_studio.relationships import _cycles
+
+    graph = {f"node-{index}": [f"node-{index + 1}"] for index in range(2500)}
+    graph["node-2500"] = ["node-0"]
+
+    cycles = _cycles(graph)
+
+    assert len(cycles) == 1
+    assert len(cycles[0]) == 2501
+
+
+def test_remote_analysis_keeps_same_named_instances_in_different_services(tmp_path: Path):
+    place = tmp_path / "place.rbxlx"
+    place.write_text(
+        '<roblox><Item class="DataModel">'
+        '<Item class="ReplicatedStorage"><Properties><string name="Name">ReplicatedStorage</string></Properties>'
+        '<Item class="RemoteEvent"><Properties><string name="Name">Update</string></Properties></Item></Item>'
+        '<Item class="Workspace"><Properties><string name="Name">Workspace</string></Properties>'
+        '<Item class="RemoteEvent"><Properties><string name="Name">Update</string></Properties></Item></Item>'
+        '</Item></roblox>', encoding="utf-8")
+    (tmp_path / "Client.client.lua").write_text(
+        'local remote = game:GetService("ReplicatedStorage"):WaitForChild("Update")\nremote:FireServer()\n',
+        encoding="utf-8")
+    report = discover_project(tmp_path)
+
+    matching = [link for link in report.remote_links if link.remote_name == "Update"]
+    assert len(matching) == 2
+    assert all(link.client_scripts for link in matching)
