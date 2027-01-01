@@ -13,6 +13,7 @@ IGNORED_DIRS = {".git", ".venv", "node_modules", "__pycache__", "build", "dist",
 SERVICE_RE = re.compile(r'GetService\s*\(\s*["\']([^"\']+)["\']\s*\)')
 RISK_RULES = [
     ("WARN", "REMOTE_WITHOUT_VALIDATION", r'OnServerEvent\s*:\s*Connect', "Review server-side validation for every client-supplied argument.", "RemoteEvent handler"),
+    ("WARN", "REMOTE_FUNCTION_WITHOUT_VALIDATION", r"OnServerInvoke\s*=", "Validate every client-supplied argument and enforce server-side permissions before returning data.", "RemoteFunction handler"),
     ("WARN", "LOADSTRING", r'\bloadstring\s*\(', "Dynamic code execution is difficult to audit. Avoid it unless there is a tightly controlled need.", "loadstring usage"),
     ("WARN", "HTTP_REQUEST", r'\bHttpService\s*:\s*(?:GetAsync|PostAsync|RequestAsync)\s*\(', "Check endpoint trust, response validation, rate limits and error handling.", "HTTP request"),
     ("INFO", "INFINITE_LOOP", r'while\s+true\s+do', "Confirm the loop yields and has a clear stop condition.", "Unbounded loop"),
