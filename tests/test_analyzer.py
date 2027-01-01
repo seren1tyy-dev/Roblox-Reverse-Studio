@@ -43,6 +43,15 @@ def test_reads_xml_script_source_and_preserves_instance_tree(tmp_path: Path):
     assert any(node.name == "Inventory" and node.parent_id for node in report.instances.values())
 
 
+def test_detects_remote_function_server_handlers(tmp_path: Path):
+    (tmp_path / "Server.server.lua").write_text(
+        'local remote = game:GetService("ReplicatedStorage").Lookup\nremote.OnServerInvoke = function(player, query) return query end\n',
+        encoding="utf-8",
+    )
+    report = discover_project(tmp_path)
+    assert any(f.code == "REMOTE_FUNCTION_WITHOUT_VALIDATION" for f in report.findings)
+
+
 def test_empty_folder_is_valid(tmp_path: Path):
     report = discover_project(tmp_path)
     assert report.scripts == []
