@@ -138,3 +138,23 @@ def test_remote_analysis_keeps_same_named_instances_in_different_services(tmp_pa
     matching = [link for link in report.remote_links if link.remote_name == "Update"]
     assert len(matching) == 2
     assert all(link.client_scripts for link in matching)
+
+
+def test_skips_oversized_luau_sources_with_finding(tmp_path: Path):
+    source = tmp_path / "Large.server.luau"
+    source.write_text("--" + ("x" * (2 * 1024 * 1024)), encoding="utf-8")
+
+    report = discover_project(tmp_path)
+
+    assert report.scripts == []
+    assert any(f.code == "SOURCE_TOO_LARGE" for f in report.findings)
+
+
+def test_skips_oversized_roblox_xml_place_with_finding(tmp_path: Path):
+    place = tmp_path / "Large.rbxlx"
+    place.write_text("<roblox>" + (" " * (2 * 1024 * 1024)) + "</roblox>", encoding="utf-8")
+
+    report = discover_project(place)
+
+    assert report.scripts == []
+    assert any(f.code == "SOURCE_TOO_LARGE" for f in report.findings)
