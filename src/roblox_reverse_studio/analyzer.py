@@ -10,9 +10,11 @@ from .relationships import analyze_relationships
 SCRIPT_CLASSES = {"Script", "LocalScript", "ModuleScript"}
 SOURCE_EXTENSIONS = {".lua", ".luau"}
 IGNORED_DIRS = {".git", ".venv", "node_modules", "__pycache__", "build", "dist", ".pytest_cache"}
+MAX_SOURCE_BYTES = 2 * 1024 * 1024
 SERVICE_RE = re.compile(r'GetService\s*\(\s*["\']([^"\']+)["\']\s*\)')
 RISK_RULES = [
     ("WARN", "REMOTE_WITHOUT_VALIDATION", r'OnServerEvent\s*:\s*Connect', "Review server-side validation for every client-supplied argument.", "RemoteEvent handler"),
+    ("WARN", "REMOTE_FUNCTION_WITHOUT_VALIDATION", r"OnServerInvoke\s*=", "Validate every client-supplied argument and enforce server-side permissions before returning data.", "RemoteFunction handler"),
     ("WARN", "LOADSTRING", r'\bloadstring\s*\(', "Dynamic code execution is difficult to audit. Avoid it unless there is a tightly controlled need.", "loadstring usage"),
     ("WARN", "HTTP_REQUEST", r'\bHttpService\s*:\s*(?:GetAsync|PostAsync|RequestAsync)\s*\(', "Check endpoint trust, response validation, rate limits and error handling.", "HTTP request"),
     ("INFO", "INFINITE_LOOP", r'while\s+true\s+do', "Confirm the loop yields and has a clear stop condition.", "Unbounded loop"),
@@ -50,6 +52,11 @@ def _add_node(report: ProjectReport, node_id: str, name: str, class_name: str,
 
 def _xml_scripts(file_path: Path, report: ProjectReport) -> None:
     try:
+        if file_path.stat().st_size > MAX_SOURCE_BYTES:
+            report.findings.append(Finding("WARN", "SOURCE_TOO_LARGE", "Roblox source file skipped",
+                                           f"File exceeds the {MAX_SOURCE_BYTES}-byte analysis limit.",
+                                           str(file_path)))
+            return
         root = ET.parse(file_path).getroot()
     except (ET.ParseError, OSError) as exc:
         report.findings.append(Finding("WARN", "XML_PARSE_ERROR", "Could not parse Roblox XML", str(exc), str(file_path)))
@@ -92,12 +99,30 @@ def _discover_folder(path: Path, report: ProjectReport) -> None:
         relative = file.relative_to(path)
         if any(part in IGNORED_DIRS for part in relative.parts):
             continue
+        # Do not follow or read symlinked files. A project may contain a link
+        # to source outside its root; scanning it would unexpectedly disclose
+        # unrelated local content in the analysis report.
+        if file.is_symlink():
+            continue
         if not file.is_file():
             continue
         if file.suffix.lower() not in SOURCE_EXTENSIONS:
             if file.suffix.lower() in {".rbxlx", ".rbxmx"}:
                 _xml_scripts(file, report)
             continue
+        try:
+            if file.stat().st_size > MAX_SOURCE_BYTES:
+                report.findings.append(Finding("WARN", "SOURCE_TOO_LARGE", "Roblox source file skipped",
+                                               f"File exceeds the {MAX_SOURCE_BYTES}-byte analysis limit.",
+                                               str(file)))
+                continue
+            source = file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            report.findings.append(Finding("WARN", "SOURCE_READ_ERROR", "Roblox source file skipped",
+                                           "The file could not be read.", str(file)))
+            continue
+        name = _script_name(file)
+        class_name = _script_type(file)
         parent_id = root_id
         for folder in relative.parts[:-1]:
             candidate = f"{parent_id}/{folder}"
@@ -107,9 +132,6 @@ def _discover_folder(path: Path, report: ProjectReport) -> None:
                 if folder_class != "Folder" and folder not in report.services:
                     report.services.append(folder)
             parent_id = candidate
-        source = file.read_text(encoding="utf-8", errors="replace")
-        name = _script_name(file)
-        class_name = _script_type(file)
         node_id = f"{parent_id}/{name}<{class_name}>"
         _add_node(report, node_id, name, class_name, parent_id, str(file))
         report.scripts.append(ScriptFile(file, name, class_name, source, str(file.parent.relative_to(path)), len(source.splitlines()), node_id))
@@ -187,7 +209,7 @@ def _resolve_chain(expression: str, script: ScriptFile, report: ProjectReport) -
 def analyze_report(report: ProjectReport) -> ProjectReport:
     report.dependencies.clear()
     report.unresolved_references.clear()
-    report.findings = [f for f in report.findings if f.code == "XML_PARSE_ERROR"]
+    report.findings = [f for f in report.findings if f.code in {"XML_PARSE_ERROR", "SOURCE_TOO_LARGE", "SOURCE_READ_ERROR"}]
     for script in report.scripts:
         source = script.source
         key = script.instance_id or str(script.path)
